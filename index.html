@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FFW Niedernhall | LAZ Master v55</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --fire: #c0392b; --thl: #2980b9; --gold: #f1c40f; --bronze: #cd7f32; --silber: #bdc3c7; --dark: #2c3e50; --bg: #f4f7f6; --success: #27ae60; --phaseA: #3498db; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: grid; grid-template-columns: 380px 1fr 1fr; height: 100vh; background: var(--bg); overflow: hidden; }
+        .column { height: 100vh; padding: 15px; box-sizing: border-box; border-right: 1px solid #ddd; display: flex; flex-direction: column; gap: 15px; }
+        .col-left { background: var(--dark); color: white; border-right: 5px solid var(--fire); }
+        .col-main { background: var(--bg); overflow-y: auto; }
+        .col-right { background: white; box-shadow: -2px 0 10px rgba(0,0,0,0.05); }
+        
+        .mode-container { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 15px; }
+        .mode-btn { border: none; cursor: pointer; font-weight: bold; color: white; background: rgba(255,255,255,0.1); border-radius: 6px; height: 45px; font-size: 0.75em; }
+        .btn-full { grid-column: 1 / span 2; font-size: 1em !important; }
+        .active { outline: 3px solid white; outline-offset: -3px; }
+
+        .card { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 3px 10px rgba(0,0,0,0.1); border-top: 5px solid var(--fire); position: relative; display: flex; flex-direction: column; }
+        .timer-display { font-family: 'Courier New', monospace; font-size: 3.5em; font-weight: bold; color: #222; text-align: center; margin: 5px 0; }
+        
+        .member-item { padding: 8px; margin-bottom: 5px; background: rgba(255,255,255,0.05); border-radius: 4px; cursor: move; font-size: 0.85em; display: flex; justify-content: space-between; align-items: center; }
+        .member-item.selected { background: var(--success); }
+        .quali-tags { display: flex; gap: 3px; }
+        .tag { font-size: 0.65em; padding: 2px 4px; border-radius: 3px; font-weight: bold; color: white; min-width: 20px; text-align: center; }
+        .tag-gf { background: #e67e22; }
+        .tag-ma { background: #2980b9; }
+        .tag-agt { background: #c0392b; }
+
+        .btn-action { padding: 10px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; text-transform: uppercase; font-size: 0.85em; width: 100%; }
+        .btn-danger { background: #e74c3c; color: white; font-size: 0.65em; padding: 5px; margin-top: 5px; }
+        .select-all-btn { background: rgba(255,255,255,0.2); color: white; border: 1px solid white; padding: 5px; border-radius: 4px; cursor: pointer; font-size: 0.7em; margin-bottom: 10px; width: 100%; }
+
+        #ergebnisListe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+        .pos-box { background: #eee; padding: 12px 8px; border-radius: 6px; border-left: 6px solid var(--fire); min-height: 60px; display: flex; flex-direction: column; justify-content: center; }
+        .pos-label { font-size: 0.8em; font-weight: bold; color: #666; text-transform: uppercase; margin-bottom: 4px; }
+        .pos-name { font-size: 1.15em; font-weight: 900; color: #000; word-break: break-word; line-height: 1.1; }
+        
+        /* Rechte Spalte Layout-Verhältnis */
+        .flex-2 { flex: 2; overflow: hidden; }
+        .flex-1 { flex: 1; overflow: hidden; }
+
+        .stats-wrapper { flex: 1; overflow-y: auto; margin-top: 10px; border: 1px solid #eee; border-radius: 8px; }
+        .stats-table { width: 100%; border-collapse: collapse; font-size: 0.75em; }
+        .stats-table th, .stats-table td { padding: 6px 4px; border-bottom: 1px solid #eee; text-align: center; min-width: 32px; }
+        .stats-table th { background: #f8f9fa; font-weight: bold; color: #555; position: sticky; top: 0; z-index: 2; }
+        .stats-table td:first-child, .stats-table th:first-child { text-align: left; padding-left: 8px; font-weight: bold; background: white; position: sticky; left: 0; z-index: 3; border-right: 2px solid #eee; min-width: 100px; }
+        .sum-col { background: #f0f0f0 !important; font-weight: 900 !important; }
+
+        .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+        .split-box { background: #f8f9fa; padding: 8px; border-radius: 6px; border-bottom: 3px solid var(--fire); cursor: pointer; font-size: 0.75em; text-align: center; }
+        h4 { margin: 0; color: var(--dark); border-bottom: 2px solid var(--fire); padding-bottom: 5px; font-size: 0.9em; display: flex; justify-content: space-between; align-items: center; }
+        .filter-btn { padding: 4px 8px; border: 1px solid #ddd; background: #fff; cursor: pointer; font-size: 0.7em; border-radius: 4px; }
+        .filter-btn.active { background: var(--fire); color: white; border-color: var(--fire); }
+    </style>
+</head>
+<body>
+
+<div class="column col-left">
+    <div style="text-align:center; font-weight:900; margin-bottom:15px; font-size: 1.2em;">FFW NIEDERNHALL</div>
+    <div class="mode-container">
+        <button class="mode-btn btn-full active" style="background:var(--bronze);" onclick="setMode('BRONZE', this)">🥉 BRONZE</button>
+        <button class="mode-btn" style="background:var(--silber); color:#333;" onclick="setMode('SILBER_BRAND', this)">🥈 SIL. BRAND</button>
+        <button class="mode-btn" style="background:var(--silber); color:#333;" onclick="setMode('SILBER_THL', this)">🥈 SIL. THL</button>
+        <button class="mode-btn" style="background:var(--gold); color:#333;" onclick="setMode('GOLD_BRAND', this)">🥇 GOLD BRAND</button>
+        <button class="mode-btn" style="background:var(--gold); color:#333;" onclick="setMode('GOLD_THL', this)">🥇 GOLD THL</button>
+    </div>
+    <button class="select-all-btn" onclick="toggleSelectAll()">✅ ALLES AUSWÄHLEN / ABWÄHLEN</button>
+    <div id="checkliste" style="flex: 1; overflow-y: auto;">Lade Mannschaft...</div>
+    <button onclick="loseMannschaft()" class="btn-action" style="background:var(--fire); color:white; margin-top:10px;">🎲 QUALIFIZIERT LOSEN</button>
+</div>
+
+<div class="column col-main">
+    <div class="card" id="containerPhaseA" style="display:none; border-top-color: var(--phaseA);">
+        <small>AUSRÜSTEN</small>
+        <div id="dispA" class="timer-display" style="color: var(--phaseA);">00:00.0</div>
+        <div style="display:flex; gap:10px; justify-content:center;">
+            <button class="btn-action" style="background:var(--success); color:white; width: 100px;" onclick="startTimer('A')">START</button>
+            <button class="btn-action" style="background:var(--dark); color:white; width: 100px;" onclick="stopTimer('A')">STOPP</button>
+            <button class="btn-action" style="background:#bdc3c7; width: 100px;" onclick="resetTimer('A')">RESET</button>
+        </div>
+    </div>
+    <div class="card">
+        <small>ÜBUNG</small>
+        <div id="dispB" class="timer-display" style="color:var(--fire);">00:00.0</div>
+        <div style="display:flex; gap:10px; justify-content:center;">
+            <button class="btn-action" style="background:var(--success); color:white; width: 100px;" onclick="startTimer('B')">START</button>
+            <button class="btn-action" style="background:var(--fire); color:white; width: 100px;" onclick="stopTimer('B')">ENDE</button>
+            <button class="btn-action" style="background:#bdc3c7; width: 100px;" onclick="resetTimer('B')">RESET</button>
+        </div>
+        <div id="splitButtons" class="split-grid"></div>
+    </div>
+    <div class="card">
+        <h4>GRUPPENAUFSTELLUNG</h4>
+        <div id="ergebnisListe"></div>
+        <div style="display:flex; gap:10px; margin-top:15px; align-items: center;">
+            <label>Fehler:</label>
+            <input type="number" id="fehler" value="0" style="width:50px; padding:5px;">
+            <button onclick="speichereDaten()" class="btn-action" style="background:var(--success); color:white; flex:1;">💾 SPEICHERN</button>
+        </div>
+    </div>
+</div>
+
+<div class="column col-right">
+    <div class="card flex-2" style="border-top-color: var(--thl);">
+        <h4>
+            <span>📈 VERLAUF</span>
+            <button class="btn-action btn-danger" style="width: auto;" onclick="clearArchiv('times')">LÖSCHEN</button>
+        </h4>
+        <div id="chartFilters" style="display:flex; gap:4px; margin: 10px 0; flex-wrap: wrap;"></div>
+        <div style="flex: 1; min-height: 0;"><canvas id="timeChart"></canvas></div>
+    </div>
+    <div class="card flex-1">
+        <h4>
+            <span>📊 DETAIL-STATISTIK</span>
+            <button class="btn-action btn-danger" style="width: auto;" onclick="clearArchiv('stats')">LÖSCHEN</button>
+        </h4>
+        <div class="stats-wrapper">
+            <table class="stats-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>GF</th><th>MA</th><th>ME</th><th>AF</th><th>AM</th>
+                        <th>WF</th><th>WM</th><th>SF</th><th>SM</th>
+                        <th class="sum-col">Σ</th>
+                    </tr>
+                </thead>
+                <tbody id="statsTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const scriptURL = "https://script.google.com/macros/s/AKfycbySlQ1rhZw4llbHl8p_cXAwT10fiNly72qSYu2O3ARtHqbAyHhRF05jLjZsBnNqE2Af/exec";
+    
+    let db = { mannschaft: [], konfig: [] }, selectedIds = new Set(), timers = { A: { val: 0, iv: null }, B: { val: 0, iv: null } };
+    let currentMode = "BRONZE", gelosteGruppe = {}, myChart = null, archivDaten = null, selectedSplit = "ÜBUNG";
+    const rollen = ["GF","MA","ME","ATF","ATM","WTF","WTM","STF","STM"];
+
+    function formatTime(s) {
+        if(!s || s === 0) return "--:--.-";
+        const mins = Math.floor(s / 60), secs = Math.floor(s % 60), t = Math.floor((s % 1) * 10);
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${t}`;
+    }
+
+    function timeStringToSeconds(str) {
+        if (!str || str.includes("--:--")) return null;
+        const parts = str.split(':');
+        return parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
+    }
+
+    async function setMode(mode, btn) {
+        currentMode = mode;
+        if(btn) { 
+            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active')); 
+            btn.classList.add('active'); 
+        }
+        gelosteGruppe = {};
+        zeichneErgebnisListe();
+        document.getElementById('containerPhaseA').style.display = (mode.includes('GOLD')) ? 'block' : 'none';
+        resetTimer('A'); resetTimer('B');
+        selectedSplit = "ÜBUNG";
+        await ladeDaten(); 
+        await ladeStatistik();
+    }
+
+    async function ladeDaten() {
+        try {
+            const res = await fetch(`${scriptURL}?mode=${currentMode}`);
+            db = await res.json();
+            zeichneCheckliste(); zeichneSplitButtons(); zeichneChartFilter();
+        } catch (e) { console.error(e); }
+    }
+
+    function toggleSelectAll() {
+        if (selectedIds.size === db.mannschaft.length) selectedIds.clear();
+        else db.mannschaft.forEach(m => selectedIds.add(m.id));
+        zeichneCheckliste();
+    }
+
+    function zeichneCheckliste() {
+        const container = document.getElementById('checkliste'); container.innerHTML = "";
+        db.mannschaft.forEach(m => {
+            const div = document.createElement('div');
+            div.className = `member-item ${selectedIds.has(m.id) ? 'selected' : ''}`;
+            let tags = `<div class="quali-tags">`;
+            if(m.gf) tags += `<span class="tag tag-gf">GF</span>`;
+            if(m.ma) tags += `<span class="tag tag-ma">MA</span>`;
+            if(m.agt) tags += `<span class="tag tag-agt">AGT</span>`;
+            tags += `</div>`;
+            div.innerHTML = `<span>${m.name}</span>${tags}`;
+            div.draggable = true;
+            div.ondragstart = (e) => e.dataTransfer.setData("text/plain", m.name);
+            div.onclick = () => { selectedIds.has(m.id) ? selectedIds.delete(m.id) : selectedIds.add(m.id); zeichneCheckliste(); };
+            container.appendChild(div);
+        });
+    }
+
+    function zeichneErgebnisListe() {
+        const resDiv = document.getElementById('ergebnisListe'); resDiv.innerHTML = "";
+        rollen.forEach(r => {
+            const labelShort = r.replace("ATF","AF").replace("ATM","AM").replace("WTF","WF").replace("WTM","WM").replace("STF","SF").replace("STM","SM");
+            const div = document.createElement('div');
+            div.className = "pos-box";
+            div.innerHTML = `<div class="pos-label">${labelShort}</div><div class="pos-name">${gelosteGruppe[r] || '---'}</div>`;
+            div.ondragover = (e) => e.preventDefault();
+            div.ondrop = (e) => {
+                e.preventDefault();
+                gelosteGruppe[r] = e.dataTransfer.getData("text/plain");
+                zeichneErgebnisListe();
+            };
+            resDiv.appendChild(div);
+        });
+    }
+
+    function loseMannschaft() {
+        let pool = db.mannschaft.filter(m => selectedIds.has(m.id));
+        if(pool.length < 9) return alert("Min. 9 Personen auswählen!");
+        let ergebnis = {};
+        const pick = (f) => {
+            let v = pool.filter(f); if(!v.length) v = pool;
+            let c = v[Math.floor(Math.random()*v.length)];
+            pool = pool.filter(m => m.id !== c.id); return c.name;
+        };
+        ergebnis.GF = pick(m => m.gf); ergebnis.MA = pick(m => m.ma);
+        ergebnis.ATF = pick(m => m.agt); ergebnis.ATM = pick(m => m.agt);
+        ergebnis.WTF = pick(m => m.agt); ergebnis.WTM = pick(m => m.agt);
+        ["ME","STF","STM"].forEach(r => ergebnis[r] = pick(m => true));
+        gelosteGruppe = ergebnis; 
+        zeichneErgebnisListe();
+    }
+
+    function startTimer(p) {
+        if(timers[p].iv) clearInterval(timers[p].iv);
+        let start = Date.now() - (timers[p].val * 1000);
+        timers[p].iv = setInterval(() => { 
+            timers[p].val = (Date.now() - start) / 1000; 
+            document.getElementById('disp'+p).innerText = formatTime(timers[p].val); 
+        }, 100);
+    }
+    function stopTimer(p) { clearInterval(timers[p].iv); timers[p].iv = null; }
+    function resetTimer(p) { stopTimer(p); timers[p].val = 0; document.getElementById('disp'+p).innerText = "00:00.0"; }
+
+    function zeichneSplitButtons() {
+        const container = document.getElementById('splitButtons'); container.innerHTML = "";
+        db.konfig.forEach(k => {
+            const div = document.createElement('div'); div.className = "split-box";
+            div.innerHTML = `<small>${k.label}</small><br><b id="time-${k.label}">--:--.-</b>`;
+            div.onclick = () => { 
+                const t = formatTime(timers.B.val);
+                document.getElementById(`time-${k.label}`).innerText = t; 
+                gelosteGruppe["SPLIT_" + k.label] = t;
+            };
+            container.appendChild(div);
+        });
+    }
+
+    function zeichneChartFilter() {
+        const container = document.getElementById('chartFilters'); container.innerHTML = "";
+        let opts = [];
+        if (currentMode.includes('GOLD')) opts.push("AUSRÜSTEN");
+        opts = [...opts, ...db.konfig.map(k => k.label), "ÜBUNG"];
+        opts.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = `filter-btn ${selectedSplit === opt ? 'active' : ''}`;
+            btn.innerText = opt;
+            btn.onclick = () => { selectedSplit = opt; zeichneChartFilter(); updateChart(); };
+            container.appendChild(btn);
+        });
+    }
+
+    function updateChart() {
+        if(!archivDaten || !archivDaten.times.length) return;
+        const ctx = document.getElementById('timeChart').getContext('2d');
+        if(myChart) myChart.destroy();
+        const labels = archivDaten.times.map(t => t.datum);
+        const bData = archivDaten.times.map(entry => {
+            if(selectedSplit === "ÜBUNG") return entry.wert;
+            if(selectedSplit === "AUSRÜSTEN") return timeStringToSeconds(entry.zeitA);
+            const reg = new RegExp(`${selectedSplit}:\\s?(\\d{2}:\\d{2}\\.\\d)`);
+            const match = entry.rawRest ? entry.rawRest.match(reg) : null;
+            return match ? timeStringToSeconds(match[1]) : null;
+        });
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: labels, datasets: [{ label: `${selectedSplit} (Sek)`, data: bData, borderColor: '#c0392b', tension: 0.3, spanGaps: true }] },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    }
+
+    async function ladeStatistik() {
+        try {
+            const res = await fetch(`${scriptURL}?action=getStats&mode=${currentMode}`);
+            archivDaten = await res.json();
+            const tbody = document.getElementById("statsTableBody"); 
+            tbody.innerHTML = "";
+            const sortierteNamen = Object.keys(archivDaten.stats).sort();
+            sortierteNamen.forEach(n => {
+                const s = archivDaten.stats[n];
+                tbody.innerHTML += `<tr><td>${n}</td><td>${s.GF||0}</td><td>${s.MA||0}</td><td>${s.ME||0}</td><td>${s.ATF||0}</td><td>${s.ATM||0}</td><td>${s.WTF||0}</td><td>${s.WTM||0}</td><td>${s.STF||0}</td><td>${s.STM||0}</td><td class="sum-col">${s.Gesamt||0}</td></tr>`;
+            });
+            updateChart();
+        } catch (e) { console.error(e); }
+    }
+
+    async function speichereDaten() {
+        if (!gelosteGruppe.GF) { alert("Bitte erst Mannschaft losen!"); return; }
+        const d = { mode: currentMode, gruppe: gelosteGruppe, zeitA: formatTime(timers.A.val), zeitB: formatTime(timers.B.val), fehler: document.getElementById('fehler').value };
+        await fetch(scriptURL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(d) });
+        alert("Übung erfolgreich gespeichert!"); 
+        setTimeout(ladeStatistik, 1500);
+    }
+
+    async function clearArchiv(type) {
+        const msg = type === 'times' ? "Verlauf wirklich löschen?" : "Statistik wirklich löschen?";
+        if(!confirm(msg)) return;
+        await fetch(scriptURL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ action: 'clear', type: type, mode: currentMode }) });
+        alert("Daten gelöscht.");
+        ladeStatistik();
+    }
+
+    window.onload = () => setMode('BRONZE', document.querySelector('.mode-btn'));
+</script>
+</body>
+</html>
